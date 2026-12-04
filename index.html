@@ -57,7 +57,17 @@
   function addBubble(kind, text) {
     var el = document.createElement("div");
     el.className = "msg " + kind;
-    el.textContent = text;
+    // Show **bold** from the model as real bold text instead of asterisks.
+    String(text).split(/\*\*(.+?)\*\*/g).forEach(function (part, i) {
+      if (!part) return;
+      if (i % 2 === 1) {
+        var strong = document.createElement("strong");
+        strong.textContent = part;
+        el.appendChild(strong);
+      } else {
+        el.appendChild(document.createTextNode(part));
+      }
+    });
     messagesEl.appendChild(el);
     messagesEl.scrollTop = messagesEl.scrollHeight;
     return el;
@@ -70,7 +80,7 @@
       document.getElementById("chatName").textContent = config.name;
       document.title = config.name;
       if (!config.ready) {
-        addBubble("notice", "Setup needed: add OPENAI_API_KEY and CHATBOT_INSTRUCTIONS in Vercel under Settings > Environment Variables, then redeploy.");
+        addBubble("notice", "Setup needed: add OPENAI_API_KEY and CHATBOT_INSTRUCTIONS in Vercel under Environment Variables, then redeploy.");
       }
       addBubble("assistant", config.openingMessage);
       chatLog.push({ role: "assistant", content: config.openingMessage });
