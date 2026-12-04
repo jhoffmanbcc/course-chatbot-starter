@@ -5,7 +5,7 @@
 // so far, and asks the OpenAI API for the next reply. The API key never
 // leaves the server.
 //
-// Environment Variables (set in Vercel > Settings > Environment Variables):
+// Environment Variables (set in Vercel > Environment Variables):
 //   OPENAI_API_KEY        required  Your secret key from platform.openai.com
 //   CHATBOT_INSTRUCTIONS  required  Your Agent Instructions from Chapter 4
 //   KNOWLEDGE_BASE        optional  Your Knowledge Base from Chapter 4, pasted as text
@@ -48,9 +48,13 @@ function cleanMessages(raw) {
 
 function readReply(data) {
   if (!data || !Array.isArray(data.output)) return "";
-  return data.output
-    .filter((item) => item.type === "message" && Array.isArray(item.content))
-    .flatMap((item) => item.content)
+  // The model can return more than one message (a short lead-in, then the
+  // answer). Only the last message is the reply meant for the visitor.
+  const messages = data.output.filter(
+    (item) => item.type === "message" && Array.isArray(item.content)
+  );
+  if (messages.length === 0) return "";
+  return messages[messages.length - 1].content
     .filter((part) => part.type === "output_text" && typeof part.text === "string")
     .map((part) => part.text)
     .join("")
@@ -66,14 +70,14 @@ module.exports = async function handler(req, res) {
   if (!process.env.OPENAI_API_KEY) {
     res.status(500).json({
       error:
-        "Setup needed: OPENAI_API_KEY is missing. Add it in Vercel under Settings > Environment Variables, then redeploy.",
+        "Setup needed: OPENAI_API_KEY is missing. Add it in Vercel under Environment Variables, then redeploy.",
     });
     return;
   }
   if (!(process.env.CHATBOT_INSTRUCTIONS || "").trim()) {
     res.status(500).json({
       error:
-        "Setup needed: CHATBOT_INSTRUCTIONS is missing. Add it in Vercel under Settings > Environment Variables, then redeploy.",
+        "Setup needed: CHATBOT_INSTRUCTIONS is missing. Add it in Vercel under Environment Variables, then redeploy.",
     });
     return;
   }
