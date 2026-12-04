@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chatbot</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 15px; line-height: 1.45; color: #1f2933; background: #ffffff;
+  }
+  .chat { display: flex; flex-direction: column; height: 100%; max-width: 760px; margin: 0 auto; }
+  .chat-header {
+    flex: none; padding: 10px 16px; font-weight: 600; border-bottom: 1px solid #e4e7eb; background: #f7f9fb;
+  }
+  .messages { flex: 1 1 auto; overflow-y: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .msg { max-width: 85%; padding: 9px 13px; border-radius: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .msg.assistant { align-self: flex-start; background: #f0f2f5; border-bottom-left-radius: 4px; }
+  .msg.user { align-self: flex-end; background: #2563eb; color: #ffffff; border-bottom-right-radius: 4px; }
+  .msg.notice { align-self: center; max-width: 100%; background: #fff4e5; color: #7a4b00; font-size: 14px; border-radius: 8px; }
+  .msg.typing { color: #6b7280; font-style: italic; }
+  form { flex: none; display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid #e4e7eb; background: #ffffff; }
+  textarea {
+    flex: 1 1 auto; resize: none; height: 42px; max-height: 120px; padding: 10px 12px;
+    font: inherit; border: 1px solid #cbd2d9; border-radius: 10px; outline: none;
+  }
+  textarea:focus { border-color: #2563eb; }
+  button {
+    flex: none; padding: 0 16px; font: inherit; font-weight: 600; color: #ffffff; background: #2563eb;
+    border: none; border-radius: 10px; cursor: pointer;
+  }
+  button:disabled { background: #9db7f0; cursor: default; }
+</style>
+</head>
+<body>
+<div class="chat">
+  <div class="chat-header" id="chatName">Chatbot</div>
+  <div class="messages" id="messages" aria-live="polite"></div>
+  <form id="chatForm">
+    <textarea id="input" placeholder="Type your message..." maxlength="2000" aria-label="Your message"></textarea>
+    <button type="submit" id="send">Send</button>
+  </form>
+</div>
+
+<script>
+  // The conversation lives in this list for as long as the page stays open.
+  // Refreshing the page starts a new conversation.
+  var history = [];
+
+  var messagesEl = document.getElementById("messages");
+  var formEl = document.getElementById("chatForm");
+  var inputEl = document.getElementById("input");
+  var sendEl = document.getElementById("send");
+
+  function addBubble(kind, text) {
+    var el = document.createElement("div");
+    el.className = "msg " + kind;
+    el.textContent = text;
+    messagesEl.appendChild(el);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+    return el;
+  }
+
+  // Load the chatbot's name and opening message.
+  fetch("/api/config")
+    .then(function (r) { return r.json(); })
+    .then(function (config) {
+      document.getElementById("chatName").textContent = config.name;
+      document.title = config.name;
+      if (!config.ready) {
+        addBubble("notice", "Setup needed: add OPENAI_API_KEY and CHATBOT_INSTRUCTIONS in Vercel under Settings > Environment Variables, then redeploy.");
+      }
+      addBubble("assistant", config.openingMessage);
+      history.push({ role: "assistant", content: config.openingMessage });
+    })
+    .catch(function () {
+      addBubble("assistant", "Hello! How can I help you today?");
+    });
+
+  function send() {
+    var text = inputEl.value.trim();
+    if (!text || sendEl.disabled) return;
+    inputEl.value = "";
+    addBubble("user", text);
+    history.push({ role: "user", content: text });
+
+    sendEl.disabled = true;
+    var typing = addBubble("assistant typing", "Typing...");
+
+    fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messages: history })
+    })
+      .then(function (r) { return r.json().then(function (data) { return { ok: r.ok, data: data }; }); })
+      .then(function (result) {
+        typing.remove();
+        if (result.ok && result.data.reply) {
+          addBubble("assistant", result.data.reply);
+          history.push({ role: "assistant", content: result.data.reply });
+        } else {
+          history.pop(); // the message was not answered, so do not keep it
+          addBubble("notice", result.data.error || "Something went wrong. Please try again.");
+        }
+      })
+      .catch(function () {
+        typing.remove();
+        history.pop();
+        addBubble("notice", "Could not reach the chatbot. Check your connection and try again.");
+      })
+      .then(function () {
+        sendEl.disabled = false;
+        inputEl.focus();
+      });
+  }
+
+  formEl.addEventListener("submit", function (e) { e.preventDefault(); send(); });
+  inputEl.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
+  });
+</script>
+</body>
+</html>
